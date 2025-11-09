@@ -85,7 +85,7 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({ navigation }) => {
                     title={isLoading ? "Registrando..." : "Registrar"}
                     onPress={handleRegister}
                     disabled={isLoading}
-                    color="#4CAF50"
+                    color="#5D4037"
                 />
             </View>
 

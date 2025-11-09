@@ -78,7 +78,7 @@ const StudentListScreen: React.FC<StudentListScreenProps> = ({ navigation, route
         );
     };
 
-
+    
     if (loading) {
         return (
             <View style={styles.loadingContainer}>

@@ -16,8 +16,6 @@ type MainMenuScreenProps = NativeStackScreenProps<MainStackParamList, 'MainMenu'
 const menuActions = [
     { title: 'Gestionar Cursos', icon: '📚', screen: 'Courses' },
     { title: 'Crear Nuevo Examen', icon: '📝', screen: 'ExamsForm' },
-    { title: 'Escanear Exámenes', icon: '📱', screen: 'ScanExam' },
-    { title: 'Análisis IA', icon: '🧠', screen: 'Methodology' },
 ];
 
 const MainMenuScreen: React.FC<MainMenuScreenProps> = ({ navigation }) => {
@@ -96,15 +94,7 @@ const MainMenuScreen: React.FC<MainMenuScreenProps> = ({ navigation }) => {
                 <View style={{ height: 100 }} />
             </ScrollView>
             
-            {/* BOTÓN FLOTANTE CENTRAL */}
-            <TouchableOpacity 
-                style={styles.fab} 
-                onPress={handleMainAction}
-                activeOpacity={0.7}
-            >
-                <Text style={styles.fabText}>+</Text>
-                <Text style={styles.fabLabel}>Gestionar Cursos</Text>
-            </TouchableOpacity>
+            
         </SafeAreaView>
     );
 };

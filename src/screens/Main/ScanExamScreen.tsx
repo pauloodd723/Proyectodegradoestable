@@ -3,37 +3,36 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Alert, TouchableOpacity, Image, ActivityIndicator, Platform, Button } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CameraView, useCameraPermissions, CameraType } from 'expo-camera';
-import * as ImagePicker from 'expo-image-picker'; // ⚡ Expo 54
-import { uploadFile } from '../../api/services/storageService';
-import { saveExamResult } from '../../api/services/dbService';
+import * as ImagePicker from 'expo-image-picker';
+import axios from 'axios';
 import { MainStackParamList } from '../../navigation/types';
 import { COLORS } from '../../styles/colors';
 import { useAuth } from '../../contexts/AuthContext';
+import { Client, Storage } from 'appwrite';
+import { Config } from '../../api/config';
 
 type ScanExamScreenProps = NativeStackScreenProps<MainStackParamList, 'ScanExam'>;
 
-const MOCK_TOTAL_SCORE = 100;
-const MOCK_ANALYSIS_STRING = JSON.stringify({ operation: "SUBIDA ESTABLE" });
+const client = new Client()
+  .setEndpoint(Config.appwrite.endpoint)
+  .setProject(Config.appwrite.projectId);
+const storage = new Storage(client);
 
 const ScanExamScreen: React.FC<ScanExamScreenProps> = ({ navigation, route }) => {
-  const { examId, studentId } = route.params;
+  const { examId, studentId, studentName } = route.params;
   const { user } = useAuth();
 
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const [scannedImage, setScannedImage] = useState<string | null>(null);
-  const [imageUrlToView, setImageUrlToView] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [scanFileId, setScanFileId] = useState<string | null>(null);
   const cameraRef = useRef<CameraView>(null);
   const [facing, setFacing] = useState<CameraType>('back');
 
-  // Permisos cámara
   useEffect(() => {
-    if (!cameraPermission?.granted) {
-      requestCameraPermission();
-    }
+    if (!cameraPermission?.granted) requestCameraPermission();
   }, [cameraPermission]);
 
-  // Permiso galería
   useEffect(() => {
     if (Platform.OS !== 'web') {
       (async () => {
@@ -46,28 +45,31 @@ const ScanExamScreen: React.FC<ScanExamScreenProps> = ({ navigation, route }) =>
   }, []);
 
   const takePicture = async () => {
-    if (cameraRef.current) {
-      setIsLoading(true);
-      try {
-        const photo = await cameraRef.current.takePictureAsync();
-        setScannedImage(photo.uri);
-      } catch (error) {
-        Alert.alert('Error de Cámara', 'No se pudo tomar la foto. Verifica los permisos.');
-      } finally {
-        setIsLoading(false);
-      }
+    if (!cameraRef.current) return;
+    setIsLoading(true);
+    try {
+      const photo = await cameraRef.current.takePictureAsync();
+      setScannedImage(photo.uri);
+    } catch {
+      Alert.alert('Error de Cámara', 'No se pudo tomar la foto.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
   const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images, // ⚡ Expo 54
-      allowsEditing: true,
-      quality: 0.8,
-    });
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        quality: 0.8,
+      });
 
-    if (!result.canceled && result.assets && result.assets.length > 0) {
-      setScannedImage(result.assets[0].uri);
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        setScannedImage(result.assets[0].uri);
+      }
+    } catch {
+      Alert.alert('Error', 'No se pudo seleccionar la imagen.');
     }
   };
 
@@ -77,8 +79,7 @@ const ScanExamScreen: React.FC<ScanExamScreenProps> = ({ navigation, route }) =>
       return;
     }
 
-    const currentTeacherId = user?.$id;
-    if (!currentTeacherId) {
+    if (!user?.$id) {
       Alert.alert('Error', 'No se pudo identificar al docente.');
       return;
     }
@@ -89,33 +90,67 @@ const ScanExamScreen: React.FC<ScanExamScreenProps> = ({ navigation, route }) =>
       const mimeType = 'image/jpeg';
       const fileName = `exam_${examId}_${studentId}_${Date.now()}.jpg`;
 
-      // Subida a Appwrite
-      const scanFileId = await uploadFile(scannedImage, mimeType, fileName);
+      const formData = new FormData();
+      formData.append('file', { uri: scannedImage, name: fileName, type: mimeType } as any);
+      formData.append('examId', examId);
+      formData.append('studentId', studentId);
+      formData.append('scanFileId', fileName);
 
-      // Guardar mínimo en DB
-      await saveExamResult(
-        examId,
-        studentId,
-        scanFileId,
-        MOCK_TOTAL_SCORE,
-        MOCK_ANALYSIS_STRING,
-        currentTeacherId
+      const backendResponse = await axios.post(
+        'http://192.168.1.4:5000/scan-exam',
+        formData,
+        { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 60000 }
       );
 
-      setImageUrlToView(`https://fra.cloud.appwrite.io/v1/storage/buckets/69077f0b003ca51825e7/files/${scanFileId}/view?project=6907781a000527da7fd1`);
-      Alert.alert('Subida Exitosa', 'El examen se subió correctamente.');
+      const {
+        operation,
+        totalScore,
+        userResult,
+        correctAnswer,
+        errorPrincipal,
+        teachingPlan,
+        message,
+        scanFileId: returnedScanFileId
+      } = backendResponse.data;
+
+      setScanFileId(returnedScanFileId);
+
+      Alert.alert(
+       // 'Resultado del Examen',
+       // `Operación: ${operation || '-'}\n` +
+       // `Respuesta estudiante: ${userResult || '-'}\n` +
+       // `Respuesta correcta: ${correctAnswer || '-'}\n` +
+       // `Puntaje: ${totalScore || 0}\n` +
+       // `Error principal: ${errorPrincipal || '-'}\n` +
+       // `Plan de enseñanza: ${teachingPlan || '-'}\n\n` +
+        `${message || ''}`
+      );
+
       navigation.goBack();
+
     } catch (error) {
-      console.error('FALLO EN LA CADENA DE SUBIDA:', error);
-      Alert.alert('Error', (error as Error).message);
+      console.error('FALLO EN EL PROCESO DE ESCANEO:', error);
+      Alert.alert('Error', 'No se pudo procesar el examen. Revisa tu conexión o backend.');
     } finally {
       setIsLoading(false);
     }
   };
 
+  const getScanImageUrl = (fileId: string) => {
+    return storage.getFileView({
+      bucketId: Config.appwrite.buckets.mainFiles,
+      fileId: fileId,
+    });
+  };
+
   if (!cameraPermission) {
-    return <View style={styles.loadingContainer}><ActivityIndicator size="large" color={COLORS.PRIMARY_BROWN} /></View>;
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={COLORS.PRIMARY_BROWN} />
+      </View>
+    );
   }
+
   if (!cameraPermission.granted) {
     return (
       <View style={styles.errorContainer}>
@@ -127,11 +162,11 @@ const ScanExamScreen: React.FC<ScanExamScreenProps> = ({ navigation, route }) =>
 
   return (
     <View style={styles.container}>
-      <Text style={styles.headerText}>Escanear Examen para: {studentId}</Text>
+      <Text style={styles.headerText}>Escanear Examen para: {studentName}</Text>
 
       <View style={styles.cameraContainer}>
-        {imageUrlToView ? (
-          <Image source={{ uri: imageUrlToView }} style={styles.previewImage} />
+        {scanFileId ? (
+          <Image source={{ uri: getScanImageUrl(scanFileId) }} style={styles.previewImage} />
         ) : scannedImage ? (
           <Image source={{ uri: scannedImage }} style={styles.previewImage} />
         ) : (
@@ -140,15 +175,13 @@ const ScanExamScreen: React.FC<ScanExamScreenProps> = ({ navigation, route }) =>
       </View>
 
       <View style={styles.actionsContainer}>
-        {imageUrlToView ? (
-          <Button title="SUBIDA COMPLETADA. Volver" onPress={() => navigation.goBack()} color={COLORS.SUCCESS} />
-        ) : scannedImage ? (
+        {scannedImage ? (
           <>
             <TouchableOpacity style={[styles.actionButton, styles.retakeButton]} onPress={() => setScannedImage(null)} disabled={isLoading}>
               <Text style={styles.buttonText}>Retomar</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.actionButton, styles.processButton]} onPress={processScan} disabled={isLoading}>
-              <Text style={styles.buttonText}>{isLoading ? 'Subiendo...' : 'Subir a Appwrite'}</Text>
+              <Text style={styles.buttonText}>{isLoading ? 'Procesando...' : 'Procesar Examen'}</Text>
             </TouchableOpacity>
           </>
         ) : (
@@ -158,7 +191,7 @@ const ScanExamScreen: React.FC<ScanExamScreenProps> = ({ navigation, route }) =>
         )}
       </View>
 
-      {!scannedImage && (
+      {!scannedImage && !scanFileId && (
         <TouchableOpacity style={styles.galleryButton} onPress={pickImage} disabled={isLoading}>
           <Text style={styles.galleryText}>O Subir desde Galería</Text>
         </TouchableOpacity>

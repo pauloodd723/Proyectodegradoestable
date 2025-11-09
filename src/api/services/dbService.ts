@@ -201,7 +201,7 @@ export async function saveExamResult(
             // ❌ NO PASAMOS ARGUMENTO DE PERMISOS AQUÍ
         );
         // Ahora retorna el resultado correctamente
-        return result; 
+        return result.$id; 
     } catch (error) {
         console.error('Error al guardar el resultado del examen:', error);
         throw new Error('No se pudo guardar el resultado del examen.');
@@ -292,27 +292,27 @@ export async function getOrCreateProfile(userId: string, userName?: string): Pro
  * @param resultId ID del documento ExamResult a eliminar.
  * @param fileId ID del archivo de Storage asociado.
  */
-export async function deleteAnalysis(resultId: string, fileId: string): Promise<void> {
-    try {
-        // 1. Eliminar el archivo escaneado de Storage
-        if (fileId) {
-            await deleteFile(fileId);
-            console.log(`Archivo ${fileId} eliminado de Storage.`);
-        }
-        
-        // 2. Eliminar el documento ExamResult de la base de datos
-        await databases.deleteDocument(
-            DATABASE_ID,
-            EXAM_RESULTS_COLLECTION_ID,
-            resultId
-        );
-        console.log(`Documento de resultado ${resultId} eliminado de DB.`);
+    export async function deleteAnalysis(resultId: string, fileId?: string): Promise<void> {
+        try {
+            // 1️⃣ Eliminar el archivo escaneado primero (si existe)
+            if (fileId) {
+                await deleteFile(fileId);
+                console.log(`Archivo ${fileId} eliminado de Storage.`);
+            }
 
-    } catch (error) {
-        console.error('Error al eliminar la ficha de análisis:', error);
-        throw new Error('No se pudo eliminar el análisis. Intenta de nuevo.');
+            // 2️⃣ Eliminar el documento de la base de datos
+            await databases.deleteDocument(
+                DATABASE_ID,
+                EXAM_RESULTS_COLLECTION_ID,
+                resultId
+            );
+            console.log(`Documento de resultado ${resultId} eliminado de DB.`);
+        } catch (error) {
+            console.error('Error al eliminar la ficha de análisis:', error);
+            throw new Error('No se pudo eliminar el análisis. Intenta de nuevo.');
+        }
     }
-}
+
 /**
  * Actualiza los datos del perfil del docente.
  */

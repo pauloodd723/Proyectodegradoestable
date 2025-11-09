@@ -28,17 +28,17 @@ type ExamDisplayItem = {
 
 const StudentExamsScreen: React.FC<StudentExamsScreenProps> = ({ navigation, route }) => {
     const { studentId, studentName } = route.params;
-
+    const displayName = studentName?.split(' ')[0] ?? 'Estudiante';
     const [examItems, setExamItems] = useState<ExamDisplayItem[]>([]);
     const [loading, setLoading] = useState(true);
 
     useLayoutEffect(() => {
         navigation.setOptions({
-            title: `Exámenes de ${studentName.split(' ')[0]}`,
+            title: `Exámenes de ${displayName}`,
             headerStyle: { backgroundColor: COLORS.PRIMARY_BROWN },
             headerTintColor: COLORS.WHITE,
         });
-    }, [navigation, studentName]);
+    }, [navigation, displayName]);
 
     // Usar useEffect para cargar los datos inicialmente
     useEffect(() => {
@@ -114,7 +114,7 @@ const StudentExamsScreen: React.FC<StudentExamsScreenProps> = ({ navigation, rou
     }, [studentId]);
 
     const navigateToScan = (templateId: string) => {
-        navigation.navigate('ScanExam' as any, { examId: templateId, studentId: studentId });
+        navigation.navigate('ScanExam', { examId: templateId, studentId, studentName });
     };
 
     const renderItem = ({ item }: { item: ExamDisplayItem }) => {
